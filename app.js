@@ -301,7 +301,7 @@ function render() {
       hl = [[mv.from, col], [mv.to, col]];
       if (J) {
         badge = { sq: mv.to, s: CLS[J.cls].s, c: CLS[J.cls].c };
-        if (!J.isBest && J.a.best && !['good', 'excellent', 'forced'].includes(J.cls)) arrows.push([J.a.best.slice(0, 2), J.a.best.slice(2, 4), '#16a37f']);
+        if (!J.isBest && J.a.best && J.cls !== 'forced') arrows.push([J.a.best.slice(0, 2), J.a.best.slice(2, 4), '#16a37f']);
       }
     }
   }
@@ -637,6 +637,15 @@ function show(v) {
 addEventListener('hashchange', () => show(location.hash.slice(1)));
 
 /* ---------- init ---------- */
+{ const btn = $('#themeBtn'), root = document.documentElement;
+  const sysDark = () => matchMedia('(prefers-color-scheme: dark)').matches;
+  const apply = t => { if (t) root.dataset.theme = t; else delete root.dataset.theme; const dark = t ? t === 'dark' : sysDark(); btn.setAttribute('aria-pressed', dark); btn.setAttribute('aria-label', dark ? 'Switch to light mode' : 'Switch to dark mode'); btn.innerHTML = dark ? SUN : MOON; };
+  const SUN = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="4.5"/><path d="M12 2v2.5M12 19.5V22M2 12h2.5M19.5 12H22M4.9 4.9l1.8 1.8M17.3 17.3l1.8 1.8M4.9 19.1l1.8-1.8M17.3 6.7l1.8-1.8"/></svg>';
+  const MOON = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M20 14.5A8.5 8.5 0 1 1 9.5 4a7 7 0 0 0 10.5 10.5z"/></svg>';
+  apply(store.get('theme', ''));
+  btn.addEventListener('click', () => { const dark = root.dataset.theme ? root.dataset.theme === 'dark' : sysDark(); const t = dark ? 'light' : 'dark'; store.set('theme', t); apply(t); if (S.g) drawGraph(); });
+  matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => { if (!store.get('theme', '')) apply(''); });
+}
 const u0 = store.get('user', ''); $('#uname').value = u0;
 $('#tclass').value = store.get('tclass', 'all');
 const dk0 = store.get('depth', 'normal');
