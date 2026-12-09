@@ -269,12 +269,12 @@ function drawBoard(fen, hl, arrows, badge) {
   s += '<defs><marker id="ah" viewBox="0 0 10 10" refX="5" refY="5" markerWidth="3" markerHeight="3" orient="auto"><path d="M0 0L10 5L0 10z" fill="context-stroke"/></marker></defs>';
   for (let r = 0; r < 8; r++) for (let f = 0; f < 8; f++) s += `<rect x="${f * 40}" y="${r * 40}" width="40" height="40" fill="${(r + f) % 2 ? 'var(--dk)' : 'var(--lt)'}"/>`;
   for (const [sq, col] of hl) { const [x, y] = sqXY(sq, flip); s += `<rect x="${x}" y="${y}" width="40" height="40" fill="${col}" opacity=".5"/>`; }
+  for (const row of c.board()) for (const p of row) if (p) { const [x, y] = sqXY(p.square, flip); s += `<use href="#${p.color}${p.type}" x="${x}" y="${y}"/>`; }
   for (let k = 0; k < 8; k++) {
     const file = String.fromCharCode(97 + (flip ? 7 - k : k)), rank = flip ? k + 1 : 8 - k;
-    s += `<text x="${k * 40 + 37}" y="317" font-size="7" font-weight="700" text-anchor="end" fill="${k % 2 ? 'var(--lt)' : 'var(--dk)'}">${file}</text>`;
-    s += `<text x="2" y="${k * 40 + 9}" font-size="7" font-weight="700" fill="${k % 2 ? 'var(--lt)' : 'var(--dk)'}">${rank}</text>`;
+    s += `<text x="${k * 40 + 37.5}" y="317.5" font-size="8.5" font-weight="700" text-anchor="end" fill="${k % 2 ? 'var(--dk)' : 'var(--lt)'}">${file}</text>`;
+    s += `<text x="2" y="${k * 40 + 10}" font-size="8.5" font-weight="700" fill="${k % 2 ? 'var(--lt)' : 'var(--dk)'}">${rank}</text>`;
   }
-  for (const row of c.board()) for (const p of row) if (p) { const [x, y] = sqXY(p.square, flip); s += `<use href="#${p.color}${p.type}" x="${x}" y="${y}"/>`; }
   for (const [from, to, col] of arrows) {
     const [x1, y1] = sqXY(from, flip), [x2, y2] = sqXY(to, flip);
     const ax = x1 + 20, ay = y1 + 20, bx = x2 + 20, by = y2 + 20, L = Math.hypot(bx - ax, by - ay) || 1;
