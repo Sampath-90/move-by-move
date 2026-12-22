@@ -871,7 +871,14 @@ function mistakes() {
   return out;
 }
 function openDrill(q) { openGame(parseGame(q.game.pgn, q.game)); go(q.i + 1); startPuzzle('better', q.i); }
-const train = (await import('./train.js?v=1')).initTrain({ Chess, store, $, esc, boardSVG, squareAt, phrase, cap1, btn, mistakes, openDrill });
+// Say whether a move outside the lesson is playable, or what goes wrong with it.
+async function assess(fen, m, me) {
+  const dp = { d: 12, t: 700 }, a = await evalFen(fen, dp), b = await evalFen(m.after, dp), J = judgeCore(fen, m, a, b, null, ''), r = J.replyMs[0];
+  if (!POOR.has(J.cls)) return `${m.san} is playable, but this lesson uses another move.`;
+  return `After ${m.san}, your opponent can ${r ? phrase(r, me, null) : 'answer well'}.`;
+}
+const train = (await import('./train.js?v=3')).initTrain({ Chess, store, $, esc, boardSVG, squareAt, phrase, purposes, joinList, cap1, btn, mistakes, openDrill, assess });
+if (location.search.includes('debug')) window.__T = train;
 document.addEventListener('click', e => { const b = e.target.closest('[data-train]'); if (b) { train.open(b.dataset.train); location.hash = 'train'; } });
 
 /* ---------- views ---------- */
