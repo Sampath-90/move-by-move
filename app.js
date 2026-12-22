@@ -319,9 +319,9 @@ const S = { g: null, ply: 0, mode: 'game', sel: null, rev: new Set(), ex: null, 
 /* ---------- board ---------- */
 const flipped = () => !!(S.g && S.g.me === 'b');
 function sqXY(sq, flip) { const f = sq.charCodeAt(0) - 97, r = 8 - +sq[1]; return flip ? [(7 - f) * 40, (7 - r) * 40] : [f * 40, r * 40]; }
-function drawBoard(fen, o) {
-  const flip = flipped(), c = new Chess(fen); let s = '<defs>';
-  for (const [k, col] of Object.entries(AR)) s += `<marker id="ah-${k}" viewBox="0 0 10 10" refX="5" refY="5" markerWidth="3" markerHeight="3" orient="auto"><path d="M0 0L10 5L0 10z" fill="${col}"/></marker>`;
+function boardSVG(fen, o, flip, id) {
+  const c = new Chess(fen); let s = '<defs>';
+  for (const [k, col] of Object.entries(AR)) s += `<marker id="${id}-${k}" viewBox="0 0 10 10" refX="5" refY="5" markerWidth="3" markerHeight="3" orient="auto"><path d="M0 0L10 5L0 10z" fill="${col}"/></marker>`;
   s += '</defs>';
   for (let r = 0; r < 8; r++) for (let f = 0; f < 8; f++) s += `<rect x="${f * 40}" y="${r * 40}" width="40" height="40" fill="${(r + f) % 2 ? 'var(--dk)' : 'var(--lt)'}"/>`;
   for (const [sq, col] of o.hl || []) { const [x, y] = sqXY(sq, flip); s += `<rect x="${x}" y="${y}" width="40" height="40" fill="${col}" opacity=".5"/>`; }
@@ -343,11 +343,12 @@ function drawBoard(fen, o) {
     const pts = (dx === 40 && dy === 80) || (dx === 80 && dy === 40) ? [[ax, ay], dx > dy ? [bx, ay] : [ax, by], [bx, by]] : [[ax, ay], [bx, by]];
     const [px, py] = pts[pts.length - 2], L = Math.hypot(bx - px, by - py) || 1;
     pts[pts.length - 1] = [bx - (bx - px) / L * 11, by - (by - py) / L * 11];
-    s += `<polyline points="${pts.map(p => p[0].toFixed(1) + ',' + p[1].toFixed(1)).join(' ')}" fill="none" stroke="${AR[kind]}" stroke-width="7" stroke-linejoin="round" stroke-linecap="round" opacity=".85" marker-end="url(#ah-${kind})"/>`;
+    s += `<polyline points="${pts.map(p => p[0].toFixed(1) + ',' + p[1].toFixed(1)).join(' ')}" fill="none" stroke="${AR[kind]}" stroke-width="7" stroke-linejoin="round" stroke-linecap="round" opacity=".85" marker-end="url(#${id}-${kind})"/>`;
   }
   if (o.badge) { const b = o.badge, [x, y] = sqXY(b.sq, flip); s += `<circle cx="${x + 34}" cy="${y + 6}" r="8" fill="${b.c}" stroke="#fff" stroke-width="1.5"/><text x="${x + 34}" y="${y + 9.2}" font-size="${b.s.length > 1 ? 8 : 9.5}" font-weight="800" text-anchor="middle" fill="#fff" font-family="Manrope,sans-serif">${esc(b.s)}</text>`; }
-  $('#board').innerHTML = s;
+  return s;
 }
+function drawBoard(fen, o) { $('#board').innerHTML = boardSVG(fen, o, flipped(), 'ah'); }
 const uciArrow = (u, kind) => u ? [u.slice(0, 2), u.slice(2, 4), kind] : null;
 
 /* ---------- what the board shows right now ---------- */
@@ -410,7 +411,7 @@ function render() {
       body += P.solved ? `<p class="verdict ok">Correct! ${P.alt ? 'The engine rates your move as good as its own choice.' : ''}</p>` : '<p class="verdict">Here’s the answer.</p>';
       body += `<p class="lead">${esc(cap1(phrase(am, me, 'you')))}.</p><p>It ${esc(joinList(purposes(am, me).txt))}.</p>`;
       if (P.ev.pv && P.ev.pv.length > 1 && !P.alt) body += `<p class="small mute">How it continues: ${esc(lineText(playLine(P.fen, P.ev.pv, 6), me, 6))}</p>`;
-      acts = (P.ev.pv && P.ev.pv.length > 1 && !P.alt ? btn('pzline', 'Play through the line', true) : '') + btn('exit', 'Back to the game');
+      acts = (P.ev.pv && P.ev.pv.length > 1 && !P.alt ? btn('pzline', 'Play through the line', true) : '') + btn('exit', 'Back to the game') + btn('train', 'Back to training');
     }
     card = { c, h: `<h3>${who}</h3>${body}<div class="acts">${acts}</div>` };
   } else {
@@ -502,7 +503,12 @@ function summarise(g) {
   };
   return { me: side(g.me), opp: side(other(g.me)) };
 }
+function renderOpening() {
+  const o = train.openingCheck(S.g), box = $('#opBox'); box.hidden = !o; if (!o) return;
+  box.innerHTML = `<h2 class="h2">Opening check</h2><p style="margin:0">${esc(o.text)}</p><div class="row">${o.ply ? `<button class="btn" type="button" data-p="${o.ply}">Show the move</button>` : ''}<button class="btn" type="button" data-train="${o.id}">Train this line</button></div>`;
+}
 function renderSummary() {
+  renderOpening();
   const g = S.g, box = $('#sumBox');
   if (!g.done) { box.innerHTML = `<h2 class="h2">Summary</h2><p class="mute">Appears when the analysis finishes. You can review moves already graded meanwhile.</p>`; return; }
   const sm = summarise(g), rows = ['best', 'excellent', 'good', 'inaccuracy', 'mistake', 'blunder'];
@@ -620,15 +626,16 @@ async function pzTry(m) {
 function pzDone(solved, alt) {
   const P = S.pz; P.state = 'done'; P.solved = solved; P.alt = alt;
   if (!solved) P.shown = null;
+  if (solved && P.kind === 'better') store.set('fixed', { ...store.get('fixed', {}), [S.g.id + ':' + P.i]: 1 });
   S.rev.add((P.kind === 'better' ? 'b' : 'p') + P.i);
   render();
 }
 
 /* ---------- tapping the board ---------- */
-function squareAt(e) {
-  const r = $('#board').getBoundingClientRect(); const fx = Math.floor((e.clientX - r.left) / r.width * 8), fy = Math.floor((e.clientY - r.top) / r.height * 8);
+function squareAt(e, board, flip) {
+  const r = board.getBoundingClientRect(); const fx = Math.floor((e.clientX - r.left) / r.width * 8), fy = Math.floor((e.clientY - r.top) / r.height * 8);
   if (fx < 0 || fx > 7 || fy < 0 || fy > 7) return null;
-  return flipped() ? String.fromCharCode(97 + 7 - fx) + (fy + 1) : String.fromCharCode(97 + fx) + (8 - fy);
+  return flip ? String.fromCharCode(97 + 7 - fx) + (fy + 1) : String.fromCharCode(97 + fx) + (8 - fy);
 }
 function tapSquare(sq) {
   if (S.mode === 'puzzle' && S.pz.state !== 'ask' && S.pz.state !== 'wrong') return;
@@ -653,7 +660,7 @@ function boardMove(m) {
   startExplore(g.fens[S.ply], g.evals[S.ply]); exPush(m);
 }
 if (location.search.includes('debug')) window.__S = S;
-$('#board').addEventListener('click', e => { if (!S.g) return; const sq = squareAt(e); if (sq) tapSquare(sq); });
+$('#board').addEventListener('click', e => { if (!S.g) return; const sq = squareAt(e, $('#board'), flipped()); if (sq) tapSquare(sq); });
 
 /* ---------- navigation ---------- */
 function go(p) { S.mode = 'game'; S.sel = null; S.ex = S.pz = S.line = null; S.ply = Math.max(0, Math.min(S.g.fens.length - 1, p)); render(); }
@@ -661,6 +668,7 @@ function act(a) {
   const g = S.g; if (!g) return;
   S.sel = null;
   if (a === 'exit') return go(S.ply);
+  if (a === 'train') { go(S.ply); train.home(); location.hash = 'train'; return; }
   if (S.mode === 'line' && ['next', 'prev', 'first', 'last'].includes(a)) {
     const L = S.line;
     L.k = a === 'next' ? Math.min(L.ms.length, L.k + 1) : a === 'prev' ? Math.max(0, L.k - 1) : a === 'first' ? 0 : L.ms.length;
@@ -844,12 +852,35 @@ $('#pBody').addEventListener('click', e => {
   }
 });
 
+/* ---------- training ---------- */
+// Your mistakes and blunders in the saved games, as positions to solve again.
+const mistakeCache = new Map();
+function mistakes() {
+  const fixed = store.get('fixed', {}), out = [];
+  for (const x of Object.values(store.get('stats', {})).sort((a, b) => b.end - a.end)) {
+    const an = store.get('an.' + x.id, null); if (!an || an.eng !== ENG) continue;
+    const key = x.id + an.dk + x.me;
+    if (!mistakeCache.has(key)) {
+      try {
+        const g = parseGame(x.pgn, x); g.evals = an.ev;
+        mistakeCache.set(key, g.moves.flatMap((m, i) => { const J = m.color === g.me && judge(g, i); return J && BAD.has(J.cls) ? [{ game: x, i, cls: J.cls, no: Math.floor(i / 2) + 1, opp: x.opp }] : []; }));
+      } catch { mistakeCache.set(key, []); }
+    }
+    out.push(...mistakeCache.get(key).map(q => ({ ...q, solved: !!fixed[x.id + ':' + q.i] })));
+  }
+  return out;
+}
+function openDrill(q) { openGame(parseGame(q.game.pgn, q.game)); go(q.i + 1); startPuzzle('better', q.i); }
+const train = (await import('./train.js?v=1')).initTrain({ Chess, store, $, esc, boardSVG, squareAt, phrase, cap1, btn, mistakes, openDrill });
+document.addEventListener('click', e => { const b = e.target.closest('[data-train]'); if (b) { train.open(b.dataset.train); location.hash = 'train'; } });
+
 /* ---------- views ---------- */
 function show(v) {
-  if (!['games', 'review', 'progress'].includes(v)) v = 'games';
+  if (!['games', 'review', 'train', 'progress'].includes(v)) v = 'games';
   document.querySelectorAll('.view').forEach(s => s.classList.toggle('on', s.id === 'v-' + v));
   document.querySelectorAll('.tabs a').forEach(a => a.dataset.v === v ? a.setAttribute('aria-current', 'page') : a.removeAttribute('aria-current'));
   if (v === 'progress') renderProgress();
+  if (v === 'train') train.render();
   if (v === 'review' && S.g) requestAnimationFrame(drawGraph);
 }
 addEventListener('hashchange', () => show(location.hash.slice(1)));
